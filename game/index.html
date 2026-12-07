@@ -1,0 +1,828 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>灯塔守望者 · 一只点击冒险游戏</title>
+<style>
+  :root {
+    --ink: #f6ead2;
+    --ink-dim: #cdbf9e;
+    --panel: rgba(16, 24, 44, 0.88);
+    --panel-line: rgba(242, 176, 78, 0.45);
+    --amber: #f2b04e;
+    --amber-soft: #ffd98a;
+    --sea: #1d3a5f;
+    --danger: #e2604d;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; background: #0b1120; }
+  body {
+    font-family: "Noto Serif SC", "Songti SC", "STSong", "SimSun", serif;
+    color: var(--ink);
+    overflow: hidden;
+    display: flex; align-items: center; justify-content: center;
+  }
+  #stage {
+    position: relative;
+    width: 1280px; height: 720px;
+    flex: 0 0 auto;
+    background: #0b1120;
+    transform-origin: center center;
+    box-shadow: 0 0 60px rgba(0, 0, 0, 0.6);
+    user-select: none;
+  }
+  /* ---------- 顶栏 ---------- */
+  #topbar {
+    position: absolute; left: 0; top: 0; width: 1280px; height: 46px;
+    display: flex; align-items: center; gap: 14px;
+    padding: 0 16px;
+    background: linear-gradient(180deg, #101a30, #0c1426);
+    border-bottom: 1px solid var(--panel-line);
+    z-index: 30;
+  }
+  #topbar .game-title { font-size: 19px; letter-spacing: 4px; color: var(--amber-soft); white-space: nowrap; }
+  #topbar .game-title small { font-size: 12px; letter-spacing: 2px; color: var(--ink-dim); margin-left: 8px; }
+  #objective {
+    flex: 1; text-align: center; font-size: 14px; color: var(--ink);
+    letter-spacing: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  #objective b { color: var(--amber); font-weight: 600; }
+  .tbtn {
+    font-family: inherit; font-size: 13px; letter-spacing: 2px;
+    color: var(--ink); background: rgba(242, 176, 78, 0.12);
+    border: 1px solid var(--panel-line); border-radius: 6px;
+    padding: 6px 12px; cursor: pointer;
+  }
+  .tbtn:hover { background: rgba(242, 176, 78, 0.28); }
+  /* ---------- 场景 ---------- */
+  #scene { position: absolute; left: 0; top: 46px; width: 1280px; height: 514px; overflow: hidden; }
+  #scene svg { display: block; width: 1280px; height: 514px; }
+  #sceneName {
+    position: absolute; left: 18px; top: 58px; z-index: 5;
+    font-size: 15px; letter-spacing: 3px; color: #fff8e6;
+    text-shadow: 0 1px 6px rgba(0, 0, 0, 0.8);
+    background: rgba(10, 16, 32, 0.45); border: 1px solid rgba(255, 255, 255, 0.18);
+    border-radius: 6px; padding: 4px 10px;
+  }
+  /* ---------- 热点 ---------- */
+  .hotspot {
+    position: absolute; z-index: 10;
+    width: 96px; height: 96px; margin: -48px 0 0 -48px;
+    background: transparent; border: none; cursor: pointer;
+    font-family: inherit; padding: 0;
+  }
+  .hotspot .ring {
+    position: absolute; left: 50%; top: 50%;
+    width: 54px; height: 54px; margin: -27px 0 0 -27px;
+    border: 2px solid rgba(255, 217, 138, 0.95); border-radius: 50%;
+    box-shadow: 0 0 0 4px rgba(242, 176, 78, 0.18), 0 0 18px rgba(242, 176, 78, 0.55);
+    animation: pulse 2.2s ease-in-out infinite;
+  }
+  .hotspot .dot {
+    position: absolute; left: 50%; top: 50%;
+    width: 10px; height: 10px; margin: -5px 0 0 -5px;
+    background: var(--amber-soft); border-radius: 50%;
+    box-shadow: 0 0 10px rgba(255, 217, 138, 0.9);
+  }
+  .hotspot .tag {
+    position: absolute; left: 50%; top: 78px; transform: translateX(-50%);
+    white-space: nowrap; font-size: 13px; letter-spacing: 2px; color: #fff3d6;
+    background: rgba(10, 16, 32, 0.72); border: 1px solid rgba(242, 176, 78, 0.55);
+    border-radius: 5px; padding: 3px 9px;
+  }
+  .hotspot:hover .ring, .hotspot:focus-visible .ring { border-color: #fff; box-shadow: 0 0 0 5px rgba(255,255,255,0.15), 0 0 26px rgba(255, 217, 138, 0.9); }
+  .hotspot.taken { display: none; }
+  @keyframes pulse {
+    0%, 100% { transform: scale(1); opacity: 0.85; }
+    50% { transform: scale(1.14); opacity: 1; }
+  }
+  /* 鼠标旁的动作提示 */
+  #cursorTip {
+    position: absolute; z-index: 40; pointer-events: none;
+    font-size: 13px; letter-spacing: 1px; color: #1a1206;
+    background: var(--amber-soft); border-radius: 4px; padding: 2px 8px;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5); display: none;
+  }
+  /* ---------- 对话 ---------- */
+  #dialogue {
+    position: absolute; left: 0; top: 560px; width: 1280px; height: 80px;
+    background: var(--panel); border-top: 1px solid var(--panel-line);
+    padding: 10px 22px; cursor: pointer; z-index: 20;
+  }
+  #dialogue.hidden { visibility: hidden; }
+  #dialogue .speaker { font-size: 14px; letter-spacing: 3px; color: var(--amber); margin-bottom: 4px; }
+  #dialogue .line { font-size: 17px; line-height: 1.5; letter-spacing: 1px; }
+  #dialogue .more { position: absolute; right: 20px; bottom: 8px; font-size: 12px; color: var(--ink-dim); letter-spacing: 2px; animation: pulse 1.6s infinite; }
+  /* ---------- 物品栏 ---------- */
+  #inventory {
+    position: absolute; left: 0; top: 640px; width: 1280px; height: 80px;
+    display: flex; align-items: center; gap: 10px;
+    background: linear-gradient(180deg, #0d1526, #0a101f);
+    border-top: 1px solid var(--panel-line);
+    padding: 0 18px; z-index: 20;
+  }
+  #inventory .inv-label { font-size: 14px; letter-spacing: 4px; color: var(--ink-dim); white-space: nowrap; }
+  .slot {
+    width: 60px; height: 60px; border: 1px solid rgba(242, 176, 78, 0.35);
+    border-radius: 8px; background: rgba(255, 255, 255, 0.05);
+    display: flex; align-items: center; justify-content: center;
+    cursor: pointer; position: relative;
+  }
+  .slot.empty { border-style: dashed; border-color: rgba(205, 191, 158, 0.25); cursor: default; }
+  .slot.selected { border-color: var(--amber-soft); background: rgba(242, 176, 78, 0.22); box-shadow: 0 0 14px rgba(242, 176, 78, 0.5); }
+  .slot svg { width: 40px; height: 40px; margin-top: -10px; }
+  .slot .iname {
+    position: absolute; left: 50%; bottom: 2px; transform: translateX(-50%);
+    white-space: nowrap; font-size: 10px; color: var(--ink); letter-spacing: 1px;
+    background: rgba(10, 16, 32, 0.85); border-radius: 3px; padding: 1px 4px;
+  }
+  #invHint { margin-left: auto; font-size: 12px; color: var(--ink-dim); letter-spacing: 1px; text-align: right; line-height: 1.7; }
+  /* ---------- 标题 / 胜利 遮罩 ---------- */
+  .overlay {
+    position: absolute; left: 0; top: 0; width: 1280px; height: 720px; z-index: 50;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    text-align: center;
+  }
+  .overlay.hidden { display: none; }
+  #titleScreen { background: linear-gradient(180deg, rgba(8, 12, 26, 0.25), rgba(8, 12, 26, 0.88)); }
+  #titleScreen h1 { font-size: 64px; letter-spacing: 16px; color: #fff3d6; text-shadow: 0 4px 30px rgba(242, 176, 78, 0.65), 0 2px 6px rgba(0,0,0,0.8); margin-bottom: 10px; }
+  #titleScreen .sub { font-size: 17px; letter-spacing: 6px; color: var(--amber-soft); margin-bottom: 26px; }
+  #titleScreen .story {
+    max-width: 640px; font-size: 15px; line-height: 2; letter-spacing: 1px; color: var(--ink);
+    background: rgba(10, 16, 32, 0.66); border: 1px solid rgba(242, 176, 78, 0.35);
+    border-radius: 10px; padding: 16px 22px; margin-bottom: 28px;
+  }
+  .bigbtn {
+    font-family: inherit; font-size: 19px; letter-spacing: 6px;
+    color: #1a1206; background: linear-gradient(180deg, #ffd98a, #f2b04e);
+    border: none; border-radius: 10px; padding: 14px 42px; cursor: pointer;
+    box-shadow: 0 6px 24px rgba(242, 176, 78, 0.45);
+  }
+  .bigbtn:hover { filter: brightness(1.08); }
+  #titleScreen .howto { margin-top: 20px; font-size: 13px; color: var(--ink-dim); letter-spacing: 2px; line-height: 1.9; }
+  #winScreen { background: linear-gradient(180deg, rgba(8, 14, 30, 0.35), rgba(8, 14, 30, 0.82)); }
+  #winScreen h1 { font-size: 52px; letter-spacing: 12px; color: #fff3d6; text-shadow: 0 4px 30px rgba(255, 217, 138, 0.8); margin-bottom: 14px; }
+  #winScreen .story { max-width: 620px; font-size: 16px; line-height: 2; letter-spacing: 1px; background: rgba(10, 16, 32, 0.7); border: 1px solid rgba(242, 176, 78, 0.4); border-radius: 10px; padding: 16px 22px; margin-bottom: 26px; }
+  #toast {
+    position: absolute; left: 50%; top: 120px; transform: translateX(-50%);
+    z-index: 45; background: rgba(10, 16, 32, 0.9); border: 1px solid var(--panel-line);
+    color: var(--amber-soft); font-size: 15px; letter-spacing: 2px;
+    padding: 10px 20px; border-radius: 8px; display: none; white-space: nowrap;
+  }
+</style>
+</head>
+<body>
+<div id="stage">
+  <div id="topbar">
+    <div class="game-title">灯塔守望者<small>THE LIGHTHOUSE KEEPER</small></div>
+    <div id="objective">目标：<b>在黎明前点亮灯塔</b> —— 风暴将至，海鸥号正驶向望海角。</div>
+    <button class="tbtn" id="hintBtn" type="button">提示</button>
+    <button class="tbtn" id="restartBtn" type="button">重新开始</button>
+  </div>
+
+  <div id="scene"></div>
+  <div id="sceneName"></div>
+  <div id="hotspots"></div>
+  <div id="cursorTip"></div>
+
+  <div id="dialogue" class="hidden"><div class="speaker"></div><div class="line"></div><div class="more">点击继续 ▾</div></div>
+
+  <div id="inventory">
+    <span class="inv-label">物品栏</span>
+    <div id="slots" style="display:flex; gap:10px;"></div>
+    <div id="invHint">点物品选中，再点场景使用<br>点场景查看，点击对话继续</div>
+  </div>
+
+  <div id="toast"></div>
+
+  <div id="titleScreen" class="overlay">
+    <h1>灯塔守望者</h1>
+    <div class="sub">一 只 点 击 冒 险 游 戏</div>
+    <div class="story">望海角的灯塔熄了。风暴正在海上聚集，载着补给的「海鸥号」天亮前就会抵达这片暗礁。<br>你是守塔人阿灯。今晚，你要穿过小屋与悬崖，找回点灯的办法——在黎明之前，让光重新亮起来。</div>
+    <button class="bigbtn" id="startBtn" type="button">开始守夜</button>
+    <div class="howto">鼠标点击场景中的发光标记进行查看、拾取与交谈 · 选中物品栏的物品再点击场景即可使用<br>老渔夫记得你为他做过的事 · 有些门，需要先找到钥匙</div>
+  </div>
+
+  <div id="winScreen" class="overlay hidden">
+    <h1>光，亮起来了</h1>
+    <div class="story">曲柄转动，透镜缓缓旋转，一道金色的光柱划破风暴，照亮了海面。<br>远处，「海鸥号」的汽笛声穿过雨幕，轻轻地、长长地响了一声——像在说：看见了，谢谢。<br>阿灯站在灯室里，望着那道光，一夜的奔波忽然都值得了。</div>
+    <button class="bigbtn" id="againBtn" type="button">再守一夜</button>
+  </div>
+</div>
+
+<script>
+'use strict';
+/* 灯塔守望者：原创点击冒险游戏。三个场景（小屋 / 悬崖小径 / 灯室），一条解谜链：
+   烟斗→渔夫→钥匙→棚屋→油壶；抹布擦透镜→油壶加油→火柴点灯→曲柄点亮。
+   渔夫会记住玩家是否归还了烟斗，对话随之改变。支持 ?shot=start|play|puzzle|end 分镜。 */
+
+const $ = (id) => document.getElementById(id);
+const stageEl = $('stage'), sceneEl = $('scene'), hotspotsEl = $('hotspots'),
+  sceneNameEl = $('sceneName'), dialogueEl = $('dialogue'), slotsEl = $('slots'),
+  toastEl = $('toast'), cursorTipEl = $('cursorTip'), objectiveEl = $('objective');
+
+/* ---------- 物品 ---------- */
+const ITEMS = {
+  pipe:    { name: '烟斗',   desc: '老渔夫的烟斗，烟嘴磨得发亮。' },
+  matches: { name: '火柴',   desc: '一盒受潮不重、还能用的火柴。' },
+  rag:     { name: '抹布',   desc: '一块洗得发白的粗布，能擦东西。' },
+  key:     { name: '棚屋钥匙', desc: '铜钥匙，挂着一枚小小的船锚坠。' },
+  oil:     { name: '油壶',   desc: '装满灯油的铁皮壶，沉甸甸的。' },
+};
+
+/* ---------- 状态 ---------- */
+function freshState() {
+  return {
+    scene: 'cottage', won: false, started: false,
+    inventory: [], selected: null,
+    flags: { pipeGiven: false, shedOpen: false, lensClean: false, lampFilled: false, lampLit: false },
+    talked: { fisherman: 0 },
+  };
+}
+let S = freshState();
+
+/* ---------- 小音效（WebAudio 合成，无外部文件） ---------- */
+let audioCtx = null;
+function blip(freq, dur, type) {
+  try {
+    audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+    const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+    o.type = type || 'sine'; o.frequency.value = freq || 660;
+    g.gain.setValueAtTime(0.08, audioCtx.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + (dur || 0.12));
+    o.connect(g); g.connect(audioCtx.destination);
+    o.start(); o.stop(audioCtx.currentTime + (dur || 0.12));
+  } catch (e) { /* 无声也照常玩 */ }
+}
+const sfxPick = () => { blip(880, 0.1); setTimeout(() => blip(1320, 0.12), 70); };
+const sfxClick = () => blip(520, 0.06, 'triangle');
+const sfxWin = () => { [523, 659, 784, 1046].forEach((f, i) => setTimeout(() => blip(f, 0.22), i * 130)); };
+
+/* ---------- 对话 ---------- */
+let typeTimer = null, fullLine = '', typing = false;
+function say(speaker, line, onDone) {
+  clearInterval(typeTimer);
+  dialogueEl.classList.remove('hidden');
+  dialogueEl.querySelector('.speaker').textContent = speaker;
+  const lineEl = dialogueEl.querySelector('.line');
+  fullLine = line; typing = true;
+  let i = 0;
+  lineEl.textContent = '';
+  dialogueEl.onclick = () => {
+    if (typing) { clearInterval(typeTimer); typing = false; lineEl.textContent = fullLine; return; }
+    dialogueEl.classList.add('hidden');
+    dialogueEl.onclick = null;
+    if (onDone) onDone();
+  };
+  typeTimer = setInterval(() => {
+    i += 1;
+    lineEl.textContent = fullLine.slice(0, i);
+    if (i >= fullLine.length) { clearInterval(typeTimer); typing = false; }
+  }, 18);
+}
+function hideDialogue() { clearInterval(typeTimer); typing = false; dialogueEl.classList.add('hidden'); dialogueEl.onclick = null; }
+
+/* ---------- 轻提示 ---------- */
+let toastTimer = null;
+function toast(msg) {
+  toastEl.textContent = msg;
+  toastEl.style.display = 'block';
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { toastEl.style.display = 'none'; }, 2200);
+}
+
+/* ---------- 物品栏 ---------- */
+function hasItem(id) { return S.inventory.includes(id); }
+function addItem(id) {
+  if (hasItem(id)) return;
+  S.inventory.push(id);
+  sfxPick();
+  renderInventory();
+  toast('获得：' + ITEMS[id].name);
+}
+function removeItem(id) {
+  S.inventory = S.inventory.filter((x) => x !== id);
+  if (S.selected === id) S.selected = null;
+  renderInventory();
+}
+function renderInventory() {
+  slotsEl.innerHTML = '';
+  for (let i = 0; i < 5; i += 1) {
+    const slot = document.createElement('div');
+    slot.className = 'slot' + (i >= S.inventory.length ? ' empty' : '');
+    if (i < S.inventory.length) {
+      const id = S.inventory[i];
+      slot.innerHTML = itemIcon(id) + '<span class="iname">' + ITEMS[id].name + '</span>';
+      if (S.selected === id) slot.classList.add('selected');
+      slot.title = ITEMS[id].desc;
+      slot.onclick = (ev) => {
+        ev.stopPropagation();
+        S.selected = S.selected === id ? null : id;
+        sfxClick();
+        renderInventory();
+      };
+    }
+    slotsEl.appendChild(slot);
+  }
+}
+
+/* 物品小图标：内联 SVG 手绘 */
+function itemIcon(id) {
+  const common = 'viewBox="0 0 48 48" xmlns="http://www.w3.org/2000/svg"';
+  if (id === 'pipe') return '<svg ' + common + '><path d="M10 30 q0 10 12 10 q10 0 10-8 l0-6 -6 0 0 5 q0 4-4 4 q-6 0-6-5z" fill="#7a4a21" stroke="#4a2a10" stroke-width="1.5"/><rect x="28" y="14" width="14" height="7" rx="3" fill="#8a5a2a" stroke="#4a2a10" stroke-width="1.5"/><circle cx="40" cy="15" r="2.5" fill="#3a3a3a"/></svg>';
+  if (id === 'matches') return '<svg ' + common + '><rect x="10" y="16" width="28" height="18" rx="3" fill="#b8452f" stroke="#6e2417" stroke-width="1.5"/><rect x="10" y="16" width="28" height="7" rx="3" fill="#d96a4a"/><rect x="14" y="27" width="20" height="2.4" fill="#f6ead2"/><rect x="14" y="31" width="14" height="2.4" fill="#f6ead2" opacity="0.7"/></svg>';
+  if (id === 'rag') return '<svg ' + common + '><path d="M12 14 q10-6 24 0 q4 10 0 20 q-12 6-24 0 q-4-10 0-20z" fill="#cfd6d2" stroke="#8a938e" stroke-width="1.5"/><path d="M16 20 q8-3 16 0 M16 27 q8-3 16 0" stroke="#9aa39e" stroke-width="1.6" fill="none"/></svg>';
+  if (id === 'key') return '<svg ' + common + '><circle cx="17" cy="17" r="8" fill="none" stroke="#d9a441" stroke-width="4"/><path d="M23 23 L38 38 M33 33 l4-4 M37 37 l4-4" stroke="#d9a441" stroke-width="4" stroke-linecap="round"/><circle cx="17" cy="17" r="2.5" fill="#d9a441"/></svg>';
+  return '<svg ' + common + '><path d="M14 22 h16 a8 8 0 0 1 8 8 v6 a4 4 0 0 1-4 4 H18 a4 4 0 0 1-4-4 v-6 a8 8 0 0 1 0-8z" fill="#5a6b7a" stroke="#2c3a48" stroke-width="1.5"/><path d="M30 24 q10-2 10-8" fill="none" stroke="#5a6b7a" stroke-width="4" stroke-linecap="round"/><rect x="20" y="12" width="8" height="6" rx="2" fill="#8a97a3" stroke="#2c3a48" stroke-width="1.5"/></svg>';
+}
+
+/* ---------- 守塔人阿灯（各场景中共用的角色形象） ---------- */
+function keeperSVG(x, y, s, flip) {
+  const f = flip ? 'scale(-1,1) translate(' + (-2 * x) + ',0)' : '';
+  return '<g transform="translate(' + x + ',' + y + ') scale(' + s + ') ' + f + '">' +
+    '<ellipse cx="0" cy="96" rx="34" ry="7" fill="rgba(0,0,0,0.35)"/>' +
+    '<path d="M-16 96 L-12 52 Q-10 34 0 34 Q10 34 12 52 L16 96 Q0 102 0 102 Q-16 102 -16 96z" fill="#e8a91c" stroke="#8a5f0e" stroke-width="2"/>' +
+    '<path d="M-12 52 Q0 26 12 52 Q6 44 0 44 Q-6 44 -12 52z" fill="#f2b04e" stroke="#8a5f0e" stroke-width="2"/>' +
+    '<circle cx="0" cy="26" r="13" fill="#e8c39a" stroke="#8a5f0e" stroke-width="1.5"/>' +
+    '<path d="M-13 24 Q0 4 13 24 Q13 12 0 12 Q-13 12 -13 24z" fill="#e8a91c" stroke="#8a5f0e" stroke-width="1.5"/>' +
+    '<circle cx="-5" cy="26" r="1.8" fill="#222"/><circle cx="5" cy="26" r="1.8" fill="#222"/>' +
+    '<path d="M-4 32 Q0 35 4 32" stroke="#7a4a21" stroke-width="1.6" fill="none"/>' +
+    '<path d="M-14 60 L-24 78 M14 60 L24 76" stroke="#e8a91c" stroke-width="7" stroke-linecap="round"/>' +
+    '<g transform="translate(26,72)"><rect x="-7" y="-8" width="14" height="18" rx="3" fill="#3a2c14" stroke="#c98f2a" stroke-width="1.5"/>' +
+    '<rect x="-4" y="-4" width="8" height="10" fill="#ffd98a"/><circle cx="0" cy="-4" r="9" fill="rgba(255,217,138,0.25)"/></g>' +
+    '<path d="M-14 96 L-16 104 M14 96 L16 104" stroke="#4a2f14" stroke-width="6" stroke-linecap="round"/>' +
+    '</g>';
+}
+
+/* ---------- 场景 SVG（手绘彩绘背景） ---------- */
+function cottageSVG() {
+  return '<svg viewBox="0 0 1280 514" xmlns="http://www.w3.org/2000/svg">' +
+  '<defs>' +
+  '<linearGradient id="cw" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3a2a1c"/><stop offset="1" stop-color="#241a12"/></linearGradient>' +
+  '<radialGradient id="fire" cx="0.5" cy="0.6" r="0.6"><stop offset="0" stop-color="#ffca6a" stop-opacity="0.9"/><stop offset="0.55" stop-color="#e2604d" stop-opacity="0.45"/><stop offset="1" stop-color="#e2604d" stop-opacity="0"/></radialGradient>' +
+  '<linearGradient id="win" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2c4a72"/><stop offset="0.6" stop-color="#e08a4a"/><stop offset="1" stop-color="#f2b04e"/></linearGradient>' +
+  '</defs>' +
+  '<rect width="1280" height="514" fill="url(#cw)"/>' +
+  '<rect x="0" y="0" width="1280" height="26" fill="#1c130c"/><rect x="0" y="488" width="1280" height="26" fill="#1c130c"/>' +
+  '<rect x="60" y="60" width="420" height="300" rx="8" fill="#2c2115" stroke="#17100a" stroke-width="4"/>' +
+  '<rect x="80" y="80" width="380" height="260" fill="url(#win)"/>' +
+  '<path d="M80 300 L170 180 L230 260 L300 170 L380 260 L460 190 L460 340 L80 340z" fill="#1d3a5f" opacity="0.85"/>' +
+  '<path d="M80 300 q60-14 120-4 q60 10 130-2 q60-8 130 4 l0 42 -380 0z" fill="#274b74"/>' +
+  '<circle cx="140" cy="120" r="26" fill="#ffd98a"/><circle cx="140" cy="120" r="40" fill="rgba(255,217,138,0.25)"/>' +
+  '<path d="M200 130 q10-8 20 0 M240 118 q10-8 20 0" stroke="#1d3a5f" stroke-width="3" fill="none"/>' +
+  '<line x1="270" y1="80" x2="270" y2="340" stroke="#2c2115" stroke-width="8"/><line x1="80" y1="210" x2="460" y2="210" stroke="#2c2115" stroke-width="8"/>' +
+  '<rect x="620" y="150" width="180" height="330" rx="6" fill="#4a2f1a" stroke="#241408" stroke-width="4"/>' +
+  '<rect x="620" y="150" width="180" height="70" fill="#5a3a20"/><circle cx="710" cy="186" r="7" fill="#d9a441"/>' +
+  '<rect x="620" y="220" width="180" height="70" fill="#5a3a20"/><circle cx="710" cy="256" r="7" fill="#d9a441"/>' +
+  '<rect x="620" y="290" width="180" height="70" fill="#5a3a20"/><circle cx="710" cy="326" r="7" fill="#d9a441"/>' +
+  '<rect x="860" y="330" width="330" height="16" rx="4" fill="#5a3a20"/><rect x="880" y="346" width="14" height="134" fill="#4a2f1a"/><rect x="1156" y="346" width="14" height="134" fill="#4a2f1a"/>' +
+  '<ellipse cx="1000" cy="320" rx="52" ry="10" fill="#e8dcc2"/><path d="M962 318 q8-26 38-26 q30 0 38 26 q-38 12 -76 0z" fill="#7a4a21"/><rect x="1028" y="292" width="34" height="14" rx="5" fill="#8a5a2a"/>' +
+  '<circle cx="1010" cy="322" r="10" fill="#f6ead2"/><circle cx="990" cy="322" r="7" fill="#f6ead2"/>' +
+  '<rect x="900" y="300" width="46" height="26" rx="4" fill="#2f6b4f"/><rect x="1120" y="298" width="40" height="30" rx="4" fill="#b8452f"/>' +
+  '<g><rect x="60" y="380" width="300" height="100" rx="8" fill="#3a2a1c" stroke="#17100a" stroke-width="4"/>' +
+  '<rect x="90" y="400" width="240" height="60" fill="#120b06"/><path d="M120 460 q14-34 34-34 q8 18 26 0 q10 22 30 10 q14 16 34 0 q16 14 34 4 l0 20 -158 0z" fill="#ff8a3c"/>' +
+  '<path d="M160 430 q10-16 22-6 M200 424 q12-18 26-4" stroke="#ffd98a" stroke-width="4" fill="none" stroke-linecap="round"/>' +
+  '<ellipse cx="210" cy="470" rx="170" ry="26" fill="url(#fire)"/></g>' +
+  '<path d="M430 90 q30-30 60 0 q-30 10 -60 0z" fill="#cfd6d2"/><path d="M500 110 q26-24 52 0 q-26 8 -52 0z" fill="#c2cbc5"/>' +
+  '<rect x="430" y="120" width="4" height="40" fill="#8a5f0e"/><rect x="540" y="140" width="4" height="30" fill="#8a5f0e"/>' +
+  '<rect x="1120" y="60" width="110" height="130" rx="6" fill="#d9c9a8" stroke="#8a7a5a" stroke-width="3"/>' +
+  '<text x="1175" y="105" text-anchor="middle" font-size="15" fill="#4a3a22" font-family="serif">望海角</text>' +
+  '<text x="1175" y="130" text-anchor="middle" font-size="12" fill="#6a5a3a" font-family="serif">灯塔守则</text>' +
+  '<text x="1175" y="155" text-anchor="middle" font-size="11" fill="#6a5a3a" font-family="serif">灯灭即出海 · 风停即归</text>' +
+  '<g><rect x="1180" y="230" width="96" height="250" rx="6" fill="#4a2f1a" stroke="#241408" stroke-width="4"/>' +
+  '<rect x="1192" y="246" width="72" height="96" rx="4" fill="#5a3a20"/><rect x="1192" y="356" width="72" height="108" rx="4" fill="#5a3a20"/>' +
+  '<circle cx="1258" cy="360" r="6" fill="#d9a441"/><path d="M1180 230 q48-20 96 0" fill="#5a3a20"/></g>' +
+  '<path d="M0 470 q320-18 640 0 q320 14 640-4 l0 48 -1280 0z" fill="#1c130c"/>' +
+  keeperSVG(560, 330, 1.05, false) +
+  '</svg>';
+}
+
+function cliffSVG() {
+  return '<svg viewBox="0 0 1280 514" xmlns="http://www.w3.org/2000/svg">' +
+  '<defs>' +
+  '<linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1a2340"/><stop offset="0.55" stop-color="#4a3a6e"/><stop offset="0.85" stop-color="#c96a3c"/><stop offset="1" stop-color="#f2b04e"/></linearGradient>' +
+  '<linearGradient id="sea" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#c96a3c" stop-opacity="0.55"/><stop offset="0.25" stop-color="#274b74"/><stop offset="1" stop-color="#12263e"/></linearGradient>' +
+  '<linearGradient id="rock" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5a4a3a"/><stop offset="1" stop-color="#2e241a"/></linearGradient>' +
+  '</defs>' +
+  '<rect width="1280" height="514" fill="url(#sky)"/>' +
+  '<circle cx="1020" cy="150" r="34" fill="#ffd98a"/><circle cx="1020" cy="150" r="58" fill="rgba(255,217,138,0.22)"/>' +
+  '<g fill="#f6ead2" opacity="0.9"><circle cx="180" cy="60" r="2.4"/><circle cx="320" cy="40" r="1.8"/><circle cx="460" cy="80" r="2.2"/><circle cx="640" cy="46" r="1.8"/><circle cx="820" cy="70" r="2.4"/><circle cx="90" cy="120" r="1.6"/></g>' +
+  '<g stroke="#f6ead2" stroke-width="3" fill="none" stroke-linecap="round"><path d="M240 120 q10-10 20 0 q10-10 20 0"/><path d="M420 90 q8-8 16 0 q8-8 16 0"/><path d="M700 110 q10-10 20 0 q10-10 20 0"/></g>' +
+  '<rect y="300" width="1280" height="214" fill="url(#sea)"/>' +
+  '<g stroke="#f6ead2" stroke-width="2" fill="none" opacity="0.5"><path d="M60 340 q60-12 120 0 q60 12 120 0"/><path d="M700 380 q70-14 140 0 q70 12 140-2"/><path d="M300 440 q80-14 160 0 q80 12 160-2"/></g>' +
+  '<path d="M0 514 L0 380 Q240 330 480 372 Q700 404 900 380 Q1120 356 1280 390 L1280 514z" fill="url(#rock)"/>' +
+  '<path d="M0 514 L0 430 Q300 400 560 440 Q900 478 1280 440 L1280 514z" fill="#241a12"/>' +
+  '<path d="M120 430 q60-24 120 0 q60 22 120-2" stroke="#6a5a44" stroke-width="3" fill="none"/>' +
+  '<g><rect x="880" y="180" width="120" height="210" fill="#3a2a1c" stroke="#1c130c" stroke-width="4"/>' +
+  '<path d="M870 180 L940 130 L1010 180z" fill="#5a3a20" stroke="#1c130c" stroke-width="4"/>' +
+  '<rect x="920" y="240" width="40" height="60" rx="4" fill="#241408" stroke="#d9a441" stroke-width="2"/>' +
+  '<circle cx="960" cy="272" r="4" fill="#d9a441"/><rect x="905" y="200" width="70" height="26" rx="4" fill="#f2b04e" opacity="0.85"/></g>' +
+  '<g><rect x="1050" y="60" width="90" height="330" fill="#e8dcc2"/><rect x="1042" y="46" width="106" height="22" rx="4" fill="#c98f2a"/>' +
+  '<rect x="1072" y="100" width="46" height="30" rx="4" fill="#ffd98a"/><rect x="1072" y="150" width="46" height="30" rx="4" fill="#ffd98a"/>' +
+  '<rect x="1062" y="200" width="66" height="44" rx="4" fill="#3a2a1c"/><rect x="1078" y="212" width="34" height="20" rx="3" fill="#ffd98a"/>' +
+  '<path d="M1095 46 L1095 10 L1115 30 L1095 46z" fill="#e2604d"/><path d="M1095 10 L1128 20 L1095 30z" fill="#e2604d"/>' +
+  '<rect x="1040" y="386" width="110" height="14" fill="#2e241a"/><rect x="1056" y="330" width="78" height="56" rx="4" fill="#3a2a1c" stroke="#1c130c" stroke-width="3"/></g>' +
+  '<circle cx="1095" cy="270" r="60" fill="rgba(255,217,138,0.14)"/>' +
+  '<g transform="translate(300,330)">' +
+  '<ellipse cx="0" cy="98" rx="36" ry="7" fill="rgba(0,0,0,0.4)"/>' +
+  '<path d="M-18 98 L-14 54 Q-12 36 0 36 Q12 36 14 54 L18 98 Q0 104 0 104 Q-18 104 -18 98z" fill="#5a6b7a" stroke="#2c3a48" stroke-width="2"/>' +
+  '<circle cx="0" cy="26" r="13" fill="#e8c39a" stroke="#2c3a48" stroke-width="1.5"/>' +
+  '<path d="M-13 22 Q-6 6 6 8 Q13 10 13 22 Q6 12 0 13 Q-7 12 -13 22z" fill="#d9d2c2" stroke="#2c3a48" stroke-width="1.5"/>' +
+  '<path d="M-13 24 q13 6 26 0" stroke="#d9d2c2" stroke-width="5" fill="none" stroke-linecap="round"/>' +
+  '<circle cx="-5" cy="26" r="1.8" fill="#222"/><circle cx="5" cy="26" r="1.8" fill="#222"/>' +
+  '<path d="M-3 36 q3 4 6 0" stroke="#fff" stroke-width="2" fill="none"/>' +
+  '<path d="M-14 62 L-26 82 M14 62 L28 80" stroke="#5a6b7a" stroke-width="7" stroke-linecap="round"/>' +
+  '<path d="M-14 98 L-16 106 M14 98 L16 106" stroke="#2c3a48" stroke-width="6" stroke-linecap="round"/>' +
+  '<path d="M28 78 L28 30" stroke="#6a4a21" stroke-width="4" stroke-linecap="round"/>' +
+  '<path d="M28 30 q14 4 10 16" stroke="#6a4a21" stroke-width="3" fill="none"/>' +
+  '</g>' +
+  '<g stroke="#8a7a5a" stroke-width="2" fill="none" opacity="0.8"><path d="M180 470 q20-12 40 0 M240 478 q20-10 40 2"/></g>' +
+  keeperSVG(620, 330, 1.05, false) +
+  '</svg>';
+}
+
+function lampSVG() {
+  const lit = S.flags.lampLit;
+  const clean = S.flags.lensClean;
+  return '<svg viewBox="0 0 1280 514" xmlns="http://www.w3.org/2000/svg">' +
+  '<defs>' +
+  '<linearGradient id="lr" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2c2115"/><stop offset="1" stop-color="#17100a"/></linearGradient>' +
+  '<radialGradient id="glow" cx="0.5" cy="0.5" r="0.5"><stop offset="0" stop-color="#ffe9a8" stop-opacity="0.95"/><stop offset="0.5" stop-color="#f2b04e" stop-opacity="0.5"/><stop offset="1" stop-color="#f2b04e" stop-opacity="0"/></radialGradient>' +
+  '<linearGradient id="storm" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1d3a5f"/><stop offset="1" stop-color="#0c1a2e"/></linearGradient>' +
+  '</defs>' +
+  '<rect width="1280" height="514" fill="url(#lr)"/>' +
+  '<rect x="70" y="70" width="300" height="240" rx="8" fill="#241a12" stroke="#120b06" stroke-width="4"/>' +
+  '<rect x="90" y="90" width="260" height="200" fill="url(#storm)"/>' +
+  '<path d="M90 250 q40-18 80-6 q40 12 90-4 q40-10 90 6 l0 44 -260 0z" fill="#274b74"/>' +
+  '<path d="M110 130 q14-14 28-2 M170 100 q14-12 26 0" stroke="#cdbf9e" stroke-width="4" fill="none" stroke-linecap="round"/>' +
+  '<path d="M140 150 L210 220 M210 150 L140 220" stroke="#cdbf9e" stroke-width="3" opacity="0.5"/>' +
+  '<line x1="220" y1="90" x2="220" y2="290" stroke="#241a12" stroke-width="8"/><line x1="90" y1="190" x2="350" y2="190" stroke="#241a12" stroke-width="8"/>' +
+  '<g><rect x="950" y="80" width="260" height="300" rx="8" fill="#241a12" stroke="#120b06" stroke-width="4"/>' +
+  '<rect x="970" y="100" width="220" height="110" rx="4" fill="#1d3a5f"/><path d="M990 150 q30-14 60-2 q30 10 60-4" stroke="#f6ead2" stroke-width="3" fill="none" opacity="0.6"/><path d="M990 180 q30-12 60 0 q30 8 60-2" stroke="#f6ead2" stroke-width="2" fill="none" opacity="0.4"/>' +
+  '<rect x="970" y="330" width="60" height="30" fill="#4a3a22"/><rect x="1030" y="300" width="60" height="30" fill="#4a3a22"/><rect x="1090" y="270" width="60" height="30" fill="#4a3a22"/><rect x="1150" y="240" width="40" height="30" fill="#4a3a22"/>' +
+  '<rect x="970" y="330" width="60" height="6" fill="#6a5a44"/><rect x="1030" y="300" width="60" height="6" fill="#6a5a44"/><rect x="1090" y="270" width="60" height="6" fill="#6a5a44"/><rect x="1150" y="240" width="40" height="6" fill="#6a5a44"/></g>' +
+  '<circle cx="640" cy="230" r="190" fill="url(#glow)" opacity="' + (lit ? '1' : '0.25') + '"/>' +
+  (lit ? '<path d="M640 230 L1280 120 L1280 340z" fill="rgba(255,217,138,0.28)"/><path d="M640 230 L0 150 L0 310z" fill="rgba(255,217,138,0.14)"/>' : '') +
+  '<g>' +
+  '<rect x="560" y="390" width="160" height="26" rx="6" fill="#4a3a22" stroke="#241408" stroke-width="3"/>' +
+  '<rect x="600" y="330" width="80" height="62" rx="6" fill="#3a2c14" stroke="#c98f2a" stroke-width="2"/>' +
+  '<circle cx="640" cy="300" r="26" fill="#ffd98a" opacity="' + (lit ? '1' : '0.35') + '"/>' +
+  '<path d="M640 330 L640 300" stroke="#8a5f0e" stroke-width="4"/>' +
+  '<g>' +
+  '<circle cx="640" cy="230" r="92" fill="' + (clean ? 'rgba(255,233,168,0.28)' : 'rgba(120,110,90,0.55)') + '" stroke="#c98f2a" stroke-width="6"/>' +
+  '<circle cx="640" cy="230" r="72" fill="none" stroke="#c98f2a" stroke-width="3"/>' +
+  '<circle cx="640" cy="230" r="50" fill="none" stroke="#c98f2a" stroke-width="2"/>' +
+  '<path d="M640 138 L640 322 M548 230 L732 230 M575 165 L705 295 M705 165 L575 295" stroke="#c98f2a" stroke-width="3"/>' +
+  '<circle cx="640" cy="230" r="16" fill="' + (lit ? '#fff3d6' : '#8a7a5a') + '"/>' +
+  (clean ? '' : '<path d="M580 190 q20 14 40 6 M660 260 q18 10 34 0 M600 280 q14-8 28 0" stroke="#5a4a3a" stroke-width="5" fill="none" stroke-linecap="round"/>') +
+  '</g>' +
+  '<rect x="560" y="138" width="160" height="18" rx="6" fill="#c98f2a"/>' +
+  '</g>' +
+  '<g transform="translate(420,360)"><circle cx="0" cy="0" r="34" fill="none" stroke="#8a5f0e" stroke-width="8"/><circle cx="0" cy="0" r="8" fill="#c98f2a"/><path d="M0 0 L24 -24" stroke="#c98f2a" stroke-width="6" stroke-linecap="round"/><path d="M-34 40 L34 40" stroke="#5a3a20" stroke-width="10" stroke-linecap="round"/></g>' +
+  '<g><rect x="830" y="330" width="90" height="70" rx="6" fill="#3a2c14" stroke="#241408" stroke-width="3"/><rect x="848" y="300" width="54" height="34" rx="4" fill="#5a6b7a" stroke="#2c3a48" stroke-width="2"/><circle cx="875" cy="290" r="6" fill="#d9a441"/></g>' +
+  '<path d="M60 430 q40-14 90-4 q50 10 110-2" stroke="#6a5a44" stroke-width="3" fill="none"/>' +
+  '<path d="M0 470 q320-18 640 0 q320 14 640-4 l0 48 -1280 0z" fill="#120b06"/>' +
+  keeperSVG(180, 330, 1.05, true) +
+  '</svg>';
+}
+
+/* ---------- 场景与热点 ---------- */
+const SCENES = {
+  cottage: {
+    name: '守塔人的小屋 · 夜幕初垂',
+    svg: cottageSVG,
+    hotspots: [
+      { id: 'pipe', x: 1000, y: 300, label: '桌上的烟斗', verb: '拿取' },
+      { id: 'drawer', x: 710, y: 250, label: '抽屉', verb: '打开' },
+      { id: 'rag', x: 470, y: 100, label: '挂着的抹布', verb: '拿取' },
+      { id: 'fireplace', x: 210, y: 430, label: '壁炉', verb: '查看' },
+      { id: 'window', x: 270, y: 210, label: '窗外的海', verb: '查看' },
+      { id: 'door', x: 1210, y: 355, label: '木门 · 通向悬崖', verb: '出门' },
+    ],
+  },
+  cliff: {
+    name: '悬崖小径 · 风暴将至',
+    svg: cliffSVG,
+    hotspots: [
+      { id: 'fisherman', x: 300, y: 380, label: '老渔夫', verb: '交谈' },
+      { id: 'shed', x: 940, y: 290, label: '棚屋', verb: '查看' },
+      { id: 'oilcan', x: 940, y: 330, label: '油壶', verb: '拿取', hidden: () => !S.flags.shedOpen || hasItem('oil') },
+      { id: 'lighthouse', x: 1095, y: 360, label: '灯塔大门', verb: '进入' },
+      { id: 'sea', x: 180, y: 360, label: '海面', verb: '查看' },
+    ],
+  },
+  lamp: {
+    name: '灯室 · 熄灭的灯',
+    svg: lampSVG,
+    hotspots: [
+      { id: 'lens', x: 640, y: 230, label: '透镜', verb: '查看' },
+      { id: 'lamp', x: 640, y: 310, label: '油灯', verb: '查看' },
+      { id: 'crank', x: 420, y: 380, label: '曲柄', verb: '转动' },
+      { id: 'stormwin', x: 220, y: 190, label: '风暴之窗', verb: '查看' },
+      { id: 'stairs', x: 1080, y: 300, label: '楼梯 · 回悬崖', verb: '下楼' },
+    ],
+  },
+};
+
+function renderScene() {
+  const sc = SCENES[S.scene];
+  sceneEl.innerHTML = sc.svg();
+  sceneNameEl.textContent = sc.name;
+  hotspotsEl.innerHTML = '';
+  sc.hotspots.forEach((h) => {
+    if (h.hidden && h.hidden()) return;
+    if (h.id === 'pipe' && hasItem('pipe')) return;
+    if (h.id === 'rag' && hasItem('rag')) return;
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'hotspot';
+    b.style.left = h.x + 'px';
+    b.style.top = h.y + 'px';
+    b.dataset.hotspot = h.id;
+    b.innerHTML = '<span class="ring"></span><span class="dot"></span><span class="tag">' + h.label + '</span>';
+    b.onmouseenter = (ev) => {
+      cursorTipEl.textContent = (S.selected ? '使用「' + ITEMS[S.selected].name + '」· ' : '') + h.verb + '：' + h.label;
+      cursorTipEl.style.display = 'block';
+      moveTip(ev);
+    };
+    b.onmousemove = moveTip;
+    b.onmouseleave = () => { cursorTipEl.style.display = 'none'; };
+    b.onclick = () => onHotspot(h.id);
+    hotspotsEl.appendChild(b);
+  });
+  renderInventory();
+  updateObjective();
+}
+function moveTip(ev) {
+  const r = stageEl.getBoundingClientRect();
+  const scale = r.width / 1280;
+  cursorTipEl.style.left = (ev.clientX - r.left) / scale + 14 + 'px';
+  cursorTipEl.style.top = (ev.clientY - r.top) / scale + 14 + 'px';
+}
+function updateObjective() {
+  const f = S.flags;
+  let text = '目标：<b>在黎明前点亮灯塔</b> —— 风暴将至，海鸥号正驶向望海角。';
+  if (S.won) text = '目标：<b>灯塔亮起来了</b> —— 海鸥号安全进港。';
+  else if (f.lampLit) text = '目标：<b>转动曲柄</b> —— 让透镜把光送出去！';
+  else if (f.lampFilled) text = '目标：<b>点燃灯芯</b> —— 灯油已满，需要火。';
+  else if (f.lensClean) text = '目标：<b>给油灯加油</b> —— 透镜擦干净了。';
+  else if (hasItem('oil')) text = '目标：<b>擦净透镜、加油点灯</b> —— 油壶在手，去灯室。';
+  else if (f.shedOpen) text = '目标：<b>拿上油壶</b> —— 棚屋已经打开了。';
+  else if (f.pipeGiven) text = '目标：<b>打开棚屋取油壶</b> —— 钥匙在手。';
+  else if (hasItem('pipe')) text = '目标：<b>把烟斗还给老渔夫</b> —— 他在悬崖上。';
+  objectiveEl.innerHTML = text;
+}
+
+/* ---------- 交互 ---------- */
+function goScene(name) {
+  S.scene = name;
+  S.selected = null;
+  hideDialogue();
+  renderScene();
+}
+
+function onHotspot(id) {
+  sfxClick();
+  // 选中了物品：优先尝试“使用”；用成功后取消选中，免得下一次点击被误解
+  if (S.selected) {
+    if (tryUseItem(S.selected, id)) { S.selected = null; renderInventory(); return; }
+    say('阿灯', '「' + ITEMS[S.selected].name + '」用不到这里。');
+    return;
+  }
+  const fn = HOTSPOT_ACTIONS[S.scene] && HOTSPOT_ACTIONS[S.scene][id];
+  if (fn) fn();
+}
+
+function tryUseItem(item, target) {
+  const f = S.flags;
+  if (item === 'pipe' && target === 'fisherman') { givePipe(); return true; }
+  if (item === 'key' && target === 'shed') { openShed(); return true; }
+  if (item === 'rag' && target === 'lens') {
+    if (f.lensClean) { say('阿灯', '透镜已经擦得锃亮，能照出人影了。'); return true; }
+    f.lensClean = true;
+    renderScene();
+    say('阿灯', '灰尘擦掉了——透镜重新变得清澈。接下来，给油灯加上灯油。');
+    return true;
+  }
+  if (item === 'oil' && target === 'lamp') {
+    if (f.lampFilled) { say('阿灯', '油已经加满了，再加就要溢出来了。'); return true; }
+    if (!f.lensClean) { say('阿灯', '先擦净透镜吧，不然光透不出去。'); return true; }
+    f.lampFilled = true;
+    removeItem('oil');
+    renderScene();
+    say('阿灯', '灯油注满了，灯芯浸得透透的。现在，只差一点火。');
+    return true;
+  }
+  if (item === 'matches' && target === 'lamp') {
+    if (!f.lampFilled) { say('阿灯', '灯里还是空的——先加油。'); return true; }
+    if (f.lampLit) { say('阿灯', '灯已经亮着了，别浪费火柴。'); return true; }
+    f.lampLit = true;
+    renderScene();
+    say('阿灯', '火柴划亮了，灯芯“噗”地窜起一朵小火苗……灯亮了！快，转动曲柄！');
+    return true;
+  }
+  return false;
+}
+
+function givePipe() {
+  S.flags.pipeGiven = true;
+  removeItem('pipe');
+  addItem('key');
+  say('老渔夫', '“哎呀，我的烟斗！找了一整天……小灯，你真是个好孩子。拿着，这是棚屋的钥匙——油壶在里面。去吧，灯塔等着你。”');
+}
+function openShed() {
+  S.flags.shedOpen = true;
+  removeItem('key');
+  renderScene();
+  say('阿灯', '钥匙转动，棚屋的门“吱呀”一声开了。里面放着一壶满满的灯油。');
+}
+
+function talkFisherman() {
+  S.talked.fisherman += 1;
+  const f = S.flags;
+  if (f.pipeGiven) {
+    say('老渔夫', '“棚屋的油壶拿到了吗？灯油加满，透镜擦净，火柴一点——然后转曲柄。老头子我年轻时也守过这座塔，错不了。”');
+  } else if (hasItem('pipe')) {
+    say('老渔夫', '“咦……你手里那是我的烟斗？烟嘴上那道磕痕，我一眼就认出来了。”（把烟斗还给他吧：先点物品栏里的烟斗，再点他。）');
+  } else if (S.talked.fisherman === 1) {
+    say('老渔夫', '“风暴要来了，灯塔却灭了……我这把老骨头帮不上忙。唉，我的烟斗也不知掉哪儿去了——没它，我这心里空落落的。”');
+  } else {
+    say('老渔夫', '“小灯啊，你先忙你的。我的烟斗要是找得回来……棚屋钥匙就在我这儿，油壶也在棚屋里。”');
+  }
+}
+
+function winGame() {
+  S.won = true;
+  hideDialogue();
+  sfxWin();
+  renderScene();
+  $('winScreen').classList.remove('hidden');
+}
+
+/* 各热点的默认行为（未选中物品时） */
+const HOTSPOT_ACTIONS = {
+  cottage: {
+    pipe() {
+      addItem('pipe');
+      renderScene();
+      say('阿灯', '桌上的烟斗还留着烟草味。老渔夫的烟斗——他整天叼着它，准是落在屋里了。');
+    },
+    drawer() {
+      if (hasItem('matches')) { say('阿灯', '抽屉里只剩几张旧船票了。'); return; }
+      addItem('matches');
+      renderScene();
+      say('阿灯', '抽屉拉开，一盒火柴躺在船票上面——还好没受潮。点灯少不了它。');
+    },
+    rag() {
+      addItem('rag');
+      renderScene();
+      say('阿灯', '墙上挂着的抹布，虽然旧，擦东西正好。灯室的透镜积了灰，得擦。');
+    },
+    fireplace() { say('阿灯', '壁炉里的火快熄了，添柴也来不及——今晚的火，要留给灯塔。'); },
+    window() { say('阿灯', '窗外暮色正浓，海面泛着铜色。远处有船影——是海鸥号吗？'); },
+    door() {
+      say('阿灯', '夜风灌进来。悬崖小径通向灯塔，老渔夫常在那儿看海。', () => goScene('cliff'));
+    },
+  },
+  cliff: {
+    fisherman() { talkFisherman(); },
+    shed() {
+      if (S.flags.shedOpen) { say('阿灯', '棚屋开着，里面空了——油壶已经拿走了。'); return; }
+      if (hasItem('key')) { say('阿灯', '棚屋锁着。钥匙在手里——点物品栏里的钥匙，再点棚屋。'); return; }
+      say('阿灯', '棚屋上了锁，里面隐约有油壶的轮廓。钥匙……老渔夫也许知道。');
+    },
+    oilcan() {
+      addItem('oil');
+      renderScene();
+      say('阿灯', '油壶入手，沉甸甸的。灯室在等着它。');
+    },
+    lighthouse() {
+      say('阿灯', '灯塔的铁门在风里轻响。灯室在塔顶——上去吧。', () => goScene('lamp'));
+    },
+    sea() { say('阿灯', '海浪拍打着礁石。海鸥号今夜就会经过这片暗礁——灯必须亮。'); },
+  },
+  lamp: {
+    lens() {
+      if (S.flags.lensClean) { say('阿灯', '透镜擦得发亮，火光能在里面转上一整圈。'); return; }
+      say('阿灯', '透镜蒙了一层灰，光透不出去。得用抹布擦一擦——点物品栏里的抹布，再点透镜。');
+    },
+    lamp() {
+      const f = S.flags;
+      if (f.lampLit) { say('阿灯', '灯芯烧得正旺，暖黄的光晕满了整间灯室。'); return; }
+      if (f.lampFilled) { say('阿灯', '灯油满了，就差一点火——点物品栏里的火柴，再点油灯。'); return; }
+      say('阿灯', '油灯空空如也。没有灯油，火柴划了也是白划。');
+    },
+    crank() {
+      const f = S.flags;
+      if (!f.lampLit) { say('阿灯', '曲柄锈住了，而且灯还没点着——先把灯点亮，再来转它。'); return; }
+      say('阿灯', '曲柄转动，透镜缓缓旋转——光柱划破了夜空！', () => winGame());
+    },
+    stormwin() { say('阿灯', '窗外风暴卷着雨，闪电劈开云层。海面上一片漆黑——除了我们，没有光。'); },
+    stairs() {
+      say('阿灯', '顺着旋转楼梯下去，回到悬崖小径。', () => goScene('cliff'));
+    },
+  },
+};
+
+/* ---------- 提示 ---------- */
+function hint() {
+  const f = S.flags;
+  let msg = '先在小屋里找找：烟斗、火柴、抹布都用得上。';
+  if (hasItem('oil')) msg = '带着油壶去灯室：先擦透镜，再加油，最后点火、转曲柄。';
+  else if (f.shedOpen) msg = '棚屋开了，油壶就在里面。';
+  else if (f.pipeGiven) msg = '钥匙在手：点物品栏里的钥匙，再点棚屋。';
+  else if (hasItem('pipe')) msg = '把烟斗还给悬崖上的老渔夫，他会给你回报。';
+  else if (S.scene === 'cliff') msg = '老渔夫丢了烟斗——也许落在小屋里了。';
+  else if (S.scene === 'lamp') msg = '灯室的谜题：擦透镜 → 加油 → 点火 → 转曲柄。';
+  say('提示', msg);
+}
+
+/* ---------- 分镜 staging（?shot=） ---------- */
+function stageShot(name) {
+  S = freshState();
+  S.started = true;
+  $('titleScreen').classList.add('hidden');
+  $('winScreen').classList.add('hidden');
+  if (name === 'start') {
+    S.started = false;
+    $('titleScreen').classList.remove('hidden');
+    renderScene();
+    return;
+  }
+  if (name === 'puzzle') {
+    S.scene = 'lamp';
+    S.inventory = ['oil', 'matches', 'rag'];
+    S.flags.lensClean = true;
+    S.flags.lampFilled = true;
+    S.flags.pipeGiven = true;
+    S.flags.shedOpen = true;
+    renderScene();
+    say('阿灯', '透镜擦净了，灯油也加满了——只差一根火柴，灯就能亮起来。');
+    return;
+  }
+  if (name === 'end') {
+    S.scene = 'lamp';
+    S.flags.lensClean = true;
+    S.flags.lampFilled = true;
+    S.flags.lampLit = true;
+    S.won = true;
+    renderScene();
+    $('winScreen').classList.remove('hidden');
+    return;
+  }
+  // 默认 play：悬崖场景，渔夫对话，物品栏有烟斗与火柴
+  S.scene = 'cliff';
+  S.inventory = ['pipe', 'matches'];
+  renderScene();
+  say('老渔夫', '“风暴要来了，灯塔却灭了……我的烟斗也不知掉哪儿去了——没它，我这心里空落落的。”');
+}
+
+/* ---------- 启动 ---------- */
+function fitStage() {
+  const scale = Math.min(window.innerWidth / 1280, window.innerHeight / 720, 1.4);
+  stageEl.style.transform = 'scale(' + scale + ')';
+}
+window.addEventListener('resize', fitStage);
+
+$('startBtn').onclick = () => {
+  sfxClick();
+  S.started = true;
+  $('titleScreen').classList.add('hidden');
+  renderScene();
+  say('阿灯', '灯熄了，海鸥号天亮前就到。先在小屋里找找——点灯要用的东西，应该都在这儿。');
+};
+$('againBtn').onclick = () => {
+  S = freshState();
+  S.started = true;
+  $('winScreen').classList.add('hidden');
+  renderScene();
+  say('阿灯', '又是一夜。灯塔还等着光——从小屋重新开始吧。');
+};
+$('restartBtn').onclick = () => {
+  S = freshState();
+  S.started = true;
+  $('winScreen').classList.add('hidden');
+  $('titleScreen').classList.add('hidden');
+  renderScene();
+  say('阿灯', '从头再来一夜。');
+};
+$('hintBtn').onclick = () => { sfxClick(); hint(); };
+
+// 截图与调试：window.__shotReady 供 Playwright 等待；window.__game 供试玩脚本驱动。
+window.__game = { get state() { return S; }, goScene, renderScene, say, winGame };
+
+(function init() {
+  fitStage();
+  const params = new URLSearchParams(location.search);
+  const shot = params.get('shot');
+  if (shot) {
+    stageShot(shot);
+  } else {
+    renderScene();
+  }
+  window.__shotReady = true;
+})();
+</script>
+</body>
+</html>
